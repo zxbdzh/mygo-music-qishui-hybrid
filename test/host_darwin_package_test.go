@@ -99,7 +99,7 @@ func TestQishuiDarwinAMD64PackageInstall(t *testing.T) {
 			if account, err := p.Account(); err != nil || account != nil {
 				t.Fatal("fresh Intel package has invalid or preloaded account state")
 			}
-			for _, capability := range []string{"home", "playlist", "artist", "played", "search", "lyrics", "stream", "stations", "stationNext", "browse"} {
+			for _, capability := range []string{"home", "playlist", "artist", "stopped", "search", "lyrics", "stream", "stations", "stationNext", "browse"} {
 				if !p.Can(capability) {
 					t.Fatal("Intel package lost capability", capability)
 				}

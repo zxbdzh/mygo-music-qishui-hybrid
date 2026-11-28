@@ -250,7 +250,7 @@ func qishuiAuthFixture(t *testing.T) *atomic.Int32 {
 		case "/luna/pc/me/recently-played-media":
 			if r.Method == "POST" {
 				if len(payload.Media) != 1 || payload.Media[0].Type != "track" || (payload.Media[0].ID != "91" && payload.Media[0].ID != "92") || r.URL.Query().Has("count") {
-					return nil, fmt.Errorf("invalid start-only history append")
+					return nil, fmt.Errorf("invalid history append")
 				}
 				lastPlayed.Store(payload.Media[0].ID)
 				result = map[string]any{"status_code": 0}
@@ -619,16 +619,16 @@ func main(){
 	if err != nil || history.ID != "qishui:history" || len(history.Tracks) != 1 || history.Tracks[0].Source != "qishui-app-login" || history.ImageURL != history.Tracks[0].Album.ImageURL {
 		t.Fatalf("history playlist mapping failed: %v", err)
 	}
-	// The real host callback must record cached playback without stream(), then
-	// a fresh history read must expose the server's updated first song.
-	if !p.Can("played") {
-		t.Fatal("successful playback reporting was not discovered")
+	// The real host callback must record an effective play, then a fresh
+	// history read must expose the server's updated first song.
+	if !p.Can("stopped") {
+		t.Fatal("play reporting was not discovered")
 	}
 	for _, id := range []string{"92", "91", "92"} {
-		p.Played(music.Track{ID: id})
+		p.Stopped(music.Track{ID: id}, 200*time.Second, 240*time.Second, false)
 		updated, err := p.Playlist("qishui:history")
 		if err != nil || len(updated.Tracks) != 1 || updated.Tracks[0].ID != id {
-			t.Fatalf("history did not update after the played callback: %v", err)
+			t.Fatalf("history did not update after the stopped callback: %v", err)
 		}
 	}
 	found, err := p.Search("Fixture", music.SearchTracks, 0)

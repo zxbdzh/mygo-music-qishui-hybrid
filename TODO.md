@@ -31,4 +31,4 @@ M4A 真实文件检查为 `test/host_real_audio_test.go`：通过 Go overlay 注
 
 合成能力边界仍由 `test/host_m4a_test.go` 保留：设置 `QISHUI_AUDIO_FIXTURES` 运行 `TestQishuiM4AHostDecode`，既有五个夹具失败证据没有改变。HE-AAC / HE-AACv2 与无 edit list 的 iTunSMPB 布局尚未支持；本轮直出校验明确拒绝这些布局；新增 `TestQishuiM4AEditListDecode` 覆盖可接入的 edit-list 满幅 AAC-LC，帧数、峰值和 seek 在两版宿主通过，不把旧能力边界外推为汽水全部资源均无法直出。
 
-宿主已有的歌曲下载复用现有 `stream()`，不重复新增下载接口。评论回复树、回复与删除、实际收听时长 / 完成率 / 跳过原因、专用试听片段契约仍依赖宿主扩展，暂不属于可单独接入的插件能力。
+宿主已有的歌曲下载复用现有 `stream()`，不重复新增下载接口。宿主 `stopped` 已提供实听时长与是否播完，插件据此只把有效播放写进最近播放；汽水没有可核实的收听时长 / 完成率 / 跳过原因上报接口，这些仍不接入。评论回复树、回复与删除、专用试听片段契约仍依赖宿主扩展，暂不属于可单独接入的插件能力。

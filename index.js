@@ -122,11 +122,11 @@ function modesOf(result, cover) {
   }
   return [...modes.values()];
 }
-function feedBody({ id = "recommendations", count = 1, firstUseTime = 0, firstDeviceRequest = false, played: played2 = [] } = {}) {
+function feedBody({ id = "recommendations", count = 1, firstUseTime = 0, firstDeviceRequest = false, played = [] } = {}) {
   const preference = feedPreference(id);
-  if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(firstUseTime) || firstUseTime < 0 || typeof firstDeviceRequest !== "boolean" || !Array.isArray(played2) || played2.length > 30) throw error("response");
+  if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(firstUseTime) || firstUseTime < 0 || typeof firstDeviceRequest !== "boolean" || !Array.isArray(played) || played.length > 30) throw error("response");
   const body = {
-    played_media: played2.map((media) => {
+    played_media: played.map((media) => {
       if (!media || typeof media.id !== "string" || !media.id.trim() || media.id.length > 512 || /[\x00-\x1f\x7f]/.test(media.id) || !Number.isSafeInteger(media.duration) || media.duration < 0) throw error("response");
       return { type: "track", media_id: media.id, duration: Math.floor(media.duration / 1e3), played_mills: -1 };
     }),
@@ -1500,8 +1500,10 @@ var Catalog = class {
     const entries = state.items.slice(offset, offset + PAGE_SIZE3);
     return { result: { [kind]: entries, more: offset + entries.length < state.items.length || state.more } };
   }
-  async played(id) {
+  async stopped({ id, heard, duration, finished }) {
     if (typeof id !== "string" || !/^\d{1,32}$/.test(id)) throw error("response");
+    if (!Number.isFinite(heard) || heard < 0 || !Number.isFinite(duration) || duration < 0 || typeof finished !== "boolean") throw error("response");
+    if (!finished && !(duration > 0 && heard >= duration * 4 / 5)) return;
     await this.request(HISTORY_PATH, { signed: true, body: { media: [{ type: "track", id }] } });
   }
   async history() {
@@ -2712,8 +2714,8 @@ async function music(method, params = {}, persistent = false) {
       case "postComment":
         result = await catalog.postComment(params);
         break;
-      case "played":
-        await catalog.played(params.id);
+      case "stopped":
+        await catalog.stopped(params);
         break;
       case "search":
         return await catalog.search(params).then((reply) => {
@@ -2840,8 +2842,8 @@ async function likeComment2({ trackId, commentId, on }) {
 async function postComment2({ trackId, text }) {
   return (await music("postComment", { trackId, text })).result;
 }
-async function played({ id }) {
-  await music("played", { id });
+async function stopped({ id, heard, duration, finished }) {
+  await music("stopped", { id, heard, duration, finished });
 }
 var recommendationStation = () => ({ id: "recommendations", name: "播放推荐", description: "按当前账号持续推荐歌曲" });
 var modeStation = (mode) => ({ id: mode.id, name: mode.name, description: mode.group, imageUrl: mode.imageUrl });
@@ -3016,7 +3018,6 @@ export {
   liked2 as liked,
   lyrics,
   movePlaylistTrack2 as movePlaylistTrack,
-  played,
   playlist,
   playlists,
   postComment2 as postComment,
@@ -3031,6 +3032,7 @@ export {
   signOut,
   stationNext,
   stations,
+  stopped,
   stream,
   suggest
 };

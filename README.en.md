@@ -109,7 +109,7 @@ The plugin only reads the endpoint, key and supported platforms declared in the 
 ## Usage notes
 
 - **Lyrics and translations:** Only official content is displayed. Line-synced lyrics are used when reliable word timing is unavailable. Translations are not generated when none are provided.
-- **Playback history:** Records when a song starts playing, rather than total listening time. The list shows up to 1,000 songs, and cached results may take time to refresh when you return to the page.
+- **Playback history:** A song is added once it finishes or at least 80% of it has been heard, so skipped tracks stay out of the list. The list shows up to 1,000 songs, and cached results may take time to refresh when you return to the page.
 - **Comments and library edits:** These actions affect your actual Soda Music account. If posting or editing times out, refresh and check the result before trying again.
 - **Playlist ordering:** The current order is checked before changes are submitted. Refresh before editing if another client is modifying the same playlist.
 - **Feature limits:** Podcasts, remote device control, comment replies and deletion, and audio gain / peak metadata are not currently supported.

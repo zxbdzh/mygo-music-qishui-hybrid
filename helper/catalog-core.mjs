@@ -561,10 +561,12 @@ export class Catalog {
     const entries = state.items.slice(offset, offset + PAGE_SIZE)
     return { result: { [kind]: entries, more: offset + entries.length < state.items.length || state.more } }
   }
-  async played(id) {
+  async stopped({ id, heard, duration, finished }) {
     if (typeof id !== 'string' || !/^\d{1,32}$/.test(id)) throw error('response')
-    // Official AppendRecentlyPlayedMedia records a start, without inventing
-    // listened time, feed feedback or collection/queue attribution.
+    if (!Number.isFinite(heard) || heard < 0 || !Number.isFinite(duration) || duration < 0 || typeof finished !== 'boolean') throw error('response')
+    // 汽水没有可核实的收听时长接口，只有官方 AppendRecentlyPlayedMedia。
+    // 用它记录有效播放：没播完又不足八成的不写，避免跳过也占一条历史。
+    if (!finished && !(duration > 0 && heard >= duration * 4 / 5)) return
     await this.request(HISTORY_PATH, { signed: true, body: { media: [{ type: 'track', id }] } })
   }
   async history() {

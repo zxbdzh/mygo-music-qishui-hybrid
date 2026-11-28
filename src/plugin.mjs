@@ -713,7 +713,7 @@ async function music(method, params = {}, persistent = false) {
       case 'comments': result = await catalog.comments(params); break;
       case 'likeComment': await catalog.likeComment(params); break;
       case 'postComment': result = await catalog.postComment(params); break;
-      case 'played': await catalog.played(params.id); break;
+      case 'stopped': await catalog.stopped(params); break;
       case 'search': return await catalog.search(params).then(reply => { current(); return reply; });
       case 'modes': result = await catalog.listeningModes(); break;
       case 'modePage': {
@@ -776,9 +776,9 @@ export async function removeFromPlaylist({ id, trackIds }) { await music('remove
 export async function comments({ trackId, offset = 0 }) { return (await music('comments', { trackId, offset })).result; }
 export async function likeComment({ trackId, commentId, on }) { await music('likeComment', { trackId, commentId, on }); }
 export async function postComment({ trackId, text }) { return (await music('postComment', { trackId, text })).result; }
-// MyGO calls this after starting audio, including cache hits. Resolving a
-// stream or prefetching it must never append a play to account history.
-export async function played({ id }) { await music("played", { id }); }
+// MyGO 在切歌、播完或停止时结算一次，带上实听时长与是否播完。
+// 汽水没有收听时长接口，有效播放才写进最近播放。
+export async function stopped({ id, heard, duration, finished }) { await music("stopped", { id, heard, duration, finished }); }
 const recommendationStation = () => ({ id: "recommendations", name: "播放推荐", description: "按当前账号持续推荐歌曲" });
 const modeStation = mode => ({ id: mode.id, name: mode.name, description: mode.group, imageUrl: mode.imageUrl });
 
