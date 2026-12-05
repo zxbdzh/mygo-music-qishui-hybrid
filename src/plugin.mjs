@@ -730,6 +730,7 @@ async function music(method, params = {}, persistent = false) {
         return { result: { title: '探索更多新模式', sections: [{ ...discoverySection(page.items), pager: true }] }, discovery: page.state, more: page.more };
       }
       case 'radio': { const reply = await catalog.radioBatch(params); current(); return reply; }
+      case 'similar': result = await catalog.similar(params.id); break;
       case 'feed': result = await catalog.recommendationBatch(params); break;
       case 'lyrics': result = await catalog.lyrics(params.id); break;
       default: throw fail('unsupported', t('暂不支持此操作。'));
@@ -840,6 +841,8 @@ export async function stations() {
   return [recommendationStation(), ...modes.filter(mode => mode.id === "preference:familiar" || mode.id === "preference:fresh").map(modeStation)];
 }
 export async function stationNext({ id }) { return nextFeed(id); }
+// 同歌手热门歌曲：汽水没有单曲相似接口，这是最接近的相关内容。
+export async function similar({ id }) { return (await music('similar', { id })).result; }
 
 function discoveryResult(reply, { reset = false } = {}) {
   const result = reply.result;

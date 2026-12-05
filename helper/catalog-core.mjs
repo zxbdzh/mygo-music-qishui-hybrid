@@ -699,6 +699,34 @@ export class Catalog {
     if (result.next_cursor != null && (typeof result.next_cursor !== 'string' || result.next_cursor.length > 8192)) throw error('response')
     return { result: feedTracks(result), ...(result.next_cursor == null ? {} : { cursor: result.next_cursor }), more: result.has_more ?? result.items.length > 0 }
   }
+  // 汽水没有单曲相似接口，这里返回种子歌的歌手热门歌曲，语义是「同歌手的其他歌」。
+  // 种子歌的歌手从公开详情接口取，不需要账号凭据。
+  async similar(id) {
+    idOf(id)
+    const artistID = await this.trackArtistID(id)
+    const result = await this.request(`/luna/pc/artists/${artistID}/tracks`, {
+      query: { cursor: '', count: '50', sort_type: '0' },
+    })
+    if (result.tracks != null && !Array.isArray(result.tracks)) throw error('response')
+    const tracks = new Map()
+    for (const raw of result.tracks ?? []) {
+      const track = trackOf(raw)
+      if (track.id !== id) tracks.set(track.id, track)
+    }
+    return [...tracks.values()].slice(0, 30)
+  }
+  async trackArtistID(id) {
+    const query = new URLSearchParams({ track_id: id, device_platform: 'web' })
+    const result = await fetchJSON('https://beta-luna.douyin.com/luna/h5/seo_track?' + query, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36' },
+      signal: this.signal,
+    }, this.publicFetch)
+    const track = result.seo_track?.track || result.track
+    if (track?.id != null && idOf(track.id) !== id) throw error('response') // 详情必须是种子歌
+    const raw = track?.artists?.[0] || track?.related_info?.artist_links?.[0]
+    if (raw?.id == null) throw error('response')
+    return catalogID(idOf(raw.id))
+  }
   async lyrics(id) {
     idOf(id)
     // The public SEO endpoint is metadata-only and never receives account credentials.

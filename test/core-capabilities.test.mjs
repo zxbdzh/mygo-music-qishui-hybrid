@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sandbox, session, profile, until } from './fixtures/plugin-sandbox.mjs'
+import { sandbox, session, profile, until, json } from './fixtures/plugin-sandbox.mjs'
 import { catalogService, track, resource, stale } from './fixtures/catalog-service.mjs'
 const saved = { ...session, account: profile }
 const comment = id => ({ id, content: 'Fixture Comment', user: { nickname: 'Fixture Author' }, count_digged: 3, time_created: 1735689600, user_digged: true })
@@ -120,3 +120,18 @@ test('late comment response cannot repopulate a replacement account', async () =
   await s.api.signOut()
 })
 
+
+// 汽水相似页给的是种子歌歌手的其他歌，端到端经过真实 bundle，且不需要音乐助手。
+test('exposes the seed artist other tracks as similar songs', async () => {
+  const s = await sandbox([], saved, { request: async url => {
+    const u = new URL(url)
+    if (u.pathname === '/luna/h5/seo_track') return json({ seo_track: { track: { id: '90', artists: [{ id: '22', name: 'Artist' }] } } })
+    if (u.pathname === '/luna/pc/artists/22/tracks') return json({ tracks: [track('90'), track('91'), track('92')] })
+    assert.fail('unexpected request ' + u.pathname)
+  } })
+  try {
+    const tracks = await s.api.similar({ id: '90' })
+    assert.deepEqual(Array.from(tracks, t => t.id), ['91', '92'])
+    assert.equal(s.spawned(), 0)
+  } finally { await s.api.signOut() }
+})
