@@ -699,29 +699,6 @@ export class Catalog {
     if (result.next_cursor != null && (typeof result.next_cursor !== 'string' || result.next_cursor.length > 8192)) throw error('response')
     return { result: feedTracks(result), ...(result.next_cursor == null ? {} : { cursor: result.next_cursor }), more: result.has_more ?? result.items.length > 0 }
   }
-  // 相关歌曲走移动端的公开接口，游客态就能读，不带账号凭据也不需要签名。
-  // 该接口固定回 6 首且没有分页，同一首歌连续请求的结果也不一样（邻域抽样），
-  // 所以多取几批按 ID 去重；后面批次失败时保留已取到的，别让一次抖动清空整页。
-  async related(id) {
-    idOf(id)
-    const tracks = new Map()
-    for (let batch = 0; batch < 4 && tracks.size < 24; batch++) {
-      let result
-      try {
-        result = await fetchJSON('https://beta-luna.douyin.com/luna/media/related', {
-          method: 'POST',
-          headers: { 'User-Agent': 'Luna/19.1.0 Android', 'Content-Type': 'application/json; charset=utf-8' },
-          body: JSON.stringify({ track_id: id }),
-          signal: this.signal,
-        }, this.publicFetch)
-      } catch (cause) {
-        if (batch === 0) throw cause
-        break
-      }
-      for (const track of feedTracks(result)) tracks.set(track.id, track)
-    }
-    return [...tracks.values()]
-  }
   async lyrics(id) {
     idOf(id)
     // The public SEO endpoint is metadata-only and never receives account credentials.

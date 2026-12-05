@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sandbox, session, profile, until, json } from './fixtures/plugin-sandbox.mjs'
+import { sandbox, session, profile, until } from './fixtures/plugin-sandbox.mjs'
 import { catalogService, track, resource, stale } from './fixtures/catalog-service.mjs'
 const saved = { ...session, account: profile }
 const comment = id => ({ id, content: 'Fixture Comment', user: { nickname: 'Fixture Author' }, count_digged: 3, time_created: 1735689600, user_digged: true })
@@ -120,19 +120,3 @@ test('late comment response cannot repopulate a replacement account', async () =
   await s.api.signOut()
 })
 
-// 相似歌曲读的是公开的相关接口，不需要音乐助手，也不写账号。
-test('exposes related songs through the standalone bundle without a music helper', async () => {
-  const calls = []
-  const s = await sandbox([], saved, { request: async (url, options) => {
-    if (new URL(url).pathname !== '/luna/media/related') return undefined
-    calls.push(options)
-    return json({ has_more: true, items: [resource(track('91')), resource(track('92'))] })
-  } })
-  try {
-    const tracks = await s.api.similar({ id: '90' })
-    assert.deepEqual(Array.from(tracks, t => t.id), ['91', '92'])
-    assert.equal(calls.length, 4)
-    assert.equal(calls[0].body, '{"track_id":"90"}')
-    assert.equal(s.spawned(), 0)
-  } finally { await s.api.signOut() }
-})
