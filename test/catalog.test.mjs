@@ -413,3 +413,30 @@ test('fails an empty read after one request', async () => {
   }), { kind: 'response' })
   assert.equal(reads, 1)
 })
+
+// The related-tracks endpoint returns six unordered songs per call with no paging,
+// so similarity needs several batches deduplicated, and a later failure keeps the batch already read.
+test('gathers related songs across unpaged batches and keeps what arrived', async () => {
+  const calls = []
+  const batches = [[resource('1'), resource('2'), resource('3')], [resource('3'), resource('4')], [resource('5')], [resource('6')]]
+  const catalog = new Catalog(session, { publicFetch: async (url, opts) => {
+    assert.equal(new URL(url).href, 'https://beta-luna.douyin.com/luna/media/related')
+    assert.equal(opts.method, 'POST')
+    assert.equal(opts.body, '{"track_id":"123"}')
+    assert.equal(Object.keys(opts.headers).some(k => /cookie|helios|medusa/i.test(k)), false)
+    calls.push(opts)
+    return wire({ has_more: true, items: batches[calls.length - 1] })
+  } })
+  assert.deepEqual((await catalog.related('123')).map(t => t.id), ['1', '2', '3', '4', '5', '6'])
+  assert.equal(calls.length, 4)
+
+  // A failed first batch is an error; a later one leaves the songs already retrieved.
+  await assert.rejects(new Catalog(session, { publicFetch: async () => wire({ items: 'wrong' }) }).related('123'), { kind: 'response' })
+  let reads = 0
+  const partial = new Catalog(session, { publicFetch: async () => {
+    if (++reads > 1) return new Response('')
+    return wire({ items: batches[0] })
+  } })
+  assert.deepEqual((await partial.related('123')).map(t => t.id), ['1', '2', '3'])
+  await assert.rejects(new Catalog(session, { publicFetch: async () => wire({ items: [] }) }).related(''), { kind: 'response' })
+})

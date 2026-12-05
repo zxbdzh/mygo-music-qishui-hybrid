@@ -511,3 +511,21 @@
 - `test/worker.test.mjs` 在 Windows 上清理临时目录报 EBUSY，全量测试因此 1 条失败；已在 `0db93ec` 独立 worktree 复现，与本版本无关。
 - macOS 包的签名器由 CI 的 clang 编译，只做了 Mach-O 架构与 `codesign --verify` 的构建期检查，未在 Apple Silicon / Intel 真机运行。
 - 脚本服务端更换 `API_URL` 后，缓存要等用户改地址才刷新。
+
+---
+
+## 1.5.0 发布结论（2026-12-05）
+
+新增「相似歌曲」：歌曲菜单读取移动端公开的相关接口，游客态请求，不需要账号凭据或签名。
+
+已验证：
+
+- 真实接口 `POST https://api.qishui.com/luna/media/related` 返回 200、固定 6 首；`count`、`offset`、`cursor` 均无效，同一首歌连续请求结果随机，因此实现按 4 批去重。
+- `npm test`：355 条通过、16 条跳过；`test/worker.test.mjs` 的 Windows 临时目录 EBUSY 为既有环境问题（见 1.2.0 结论）。
+- Windows amd64 / arm64 运行包在本机构建，包内 `index.js` 与仓库一致，原生资产哈希匹配。
+
+未验证 / 已知限制：
+
+- 未在真实 MyGO 窗口点击相似页验收（需启动桌面窗口）。
+- macOS 包未在本轮构建。
+- 相似结果按批随机、数量有限，可能混入翻唱。
