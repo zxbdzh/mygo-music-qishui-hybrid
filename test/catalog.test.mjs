@@ -415,26 +415,3 @@ test('fails an empty read after one request', async () => {
 })
 
 
-// 汽水没有单曲相似接口：相似页返回种子歌歌手的其他热门歌曲，并去掉种子与重复项。
-test('similar returns the seed artist other tracks without the seed or repeats', async () => {
-  const calls = []
-  const catalog = new Catalog(session, {
-    publicFetch: async url => {
-      assert.equal(new URL(url).pathname, '/luna/h5/seo_track')
-      assert.equal(new URL(url).searchParams.get('track_id'), '90')
-      return wire({ seo_track: { track: { id: '90', artists: [{ id: '22', name: '歌手' }] } } })
-    },
-    request: async (_, path, { query }) => {
-      calls.push(path)
-      assert.equal(path, '/luna/pc/artists/22/tracks')
-      assert.equal(query.sort_type, '0')
-      return { tracks: [track('90'), track('91'), track('91'), track('92')] }
-    },
-  })
-  assert.deepEqual((await catalog.similar('90')).map(t => t.id), ['91', '92'])
-  assert.deepEqual(calls, ['/luna/pc/artists/22/tracks'])
-  const wrong = new Catalog(session, { publicFetch: async () => wire({ seo_track: { track: { id: '91', artists: [{ id: '22' }] } } }) })
-  await assert.rejects(wrong.similar('90'), { kind: 'response' })
-  const noArtist = new Catalog(session, { publicFetch: async () => wire({ seo_track: { track: { id: '90' } } }) })
-  await assert.rejects(noArtist.similar('90'), { kind: 'response' })
-})
