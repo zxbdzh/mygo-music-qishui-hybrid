@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -57,7 +58,27 @@ func helper(args []string) int {
 			return 13
 		}
 		for _, name := range []string{"TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA"} {
-			if os.Getenv(name) != root {
+			value := os.Getenv(name)
+			if value == root {
+				continue
+			}
+			// Windows 可能把临时目录和本地数据重定向到隔离根目录内的 AppContainer。
+			rel, err := filepath.Rel(root, value)
+			if err != nil {
+				return 14
+			}
+			switch name {
+			case "TEMP", "TMP":
+				if filepath.Base(rel) != "Temp" {
+					return 14
+				}
+				rel = filepath.Dir(rel)
+			case "LOCALAPPDATA":
+				// 本地数据直接指向 AC。
+			default:
+				return 14
+			}
+			if !regexp.MustCompile(`^Packages\\qishui\.runner\.[0-9a-f]{32}\\AC$`).MatchString(rel) {
 				return 14
 			}
 		}
