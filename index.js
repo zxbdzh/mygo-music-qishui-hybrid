@@ -518,7 +518,7 @@ async function likedTracks(catalog) {
 async function liked(catalog, offset = 0) {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > MAX_ITEMS) throw error("response");
   const tracks = await likedTracks(catalog);
-  return { tracks: tracks.slice(offset, offset + PAGE_SIZE), more: offset + PAGE_SIZE < tracks.length };
+  return { tracks: tracks.slice(offset, offset + PAGE_SIZE), more: offset + PAGE_SIZE < tracks.length, total: tracks.length };
 }
 async function isLiked(catalog, ids) {
   ids = idsOf(ids);
@@ -1206,13 +1206,21 @@ var Catalog = class {
     }
     throw error("response");
   }
+  libraryCard(raw) {
+    const card = playlistOf(raw, this.session.account?.id);
+    const count = this.state.playlistOrder?.get(card.id)?.count;
+    if (count && count.reported === card.trackCount && Date.now() - count.at < 3e4) {
+      card.trackCount = count.total;
+    }
+    return card;
+  }
   async playlists() {
-    return [...(await this.libraryPlaylists()).map((raw) => playlistOf(raw, this.session.account?.id)), historyPlaylist()];
+    return [...(await this.libraryPlaylists()).map((raw) => this.libraryCard(raw)), historyPlaylist()];
   }
   async profile() {
     const account2 = this.session.account;
     if (!account2?.id || typeof account2.name !== "string") throw error("session");
-    const playlists2 = (await this.libraryPlaylists()).map((raw) => playlistOf(raw, account2.id));
+    const playlists2 = (await this.libraryPlaylists()).map((raw) => this.libraryCard(raw));
     const mine = playlists2.filter((list) => list.mine);
     const saved = playlists2.filter((list) => list.saved);
     const other = playlists2.filter((list) => !list.mine && !list.saved);
@@ -1352,7 +1360,7 @@ var Catalog = class {
     const tracks = /* @__PURE__ */ new Map();
     const cursors = /* @__PURE__ */ new Set([""]);
     const snapshots = this.state.playlistOrder ??= /* @__PURE__ */ new Map();
-    const snapshot = { sortSafe: true, ids: null };
+    const snapshot = { sortSafe: true, ids: null, count: snapshots.get(id)?.count };
     if (!snapshots.has(id)) while (snapshots.size >= 32) snapshots.delete(snapshots.keys().next().value);
     snapshots.set(id, snapshot);
     let cursor = "";
@@ -1365,7 +1373,8 @@ var Catalog = class {
       }
       if (!page.more) {
         snapshot.ids = [...tracks.keys()];
-        return { ...page.playlist, tracks: [...tracks.values()] };
+        snapshot.count = { reported: page.playlist.trackCount, total: tracks.size, at: Date.now() };
+        return { ...page.playlist, trackCount: tracks.size, tracks: [...tracks.values()] };
       }
       if (cursors.has(page.cursor)) throw error("response");
       cursor = page.cursor;

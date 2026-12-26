@@ -43,8 +43,9 @@ test('opens zero-default count variants without weakening content completeness c
 })
 
 // A real liked playlist returned valid songs and advancing cursors, but two positive counts differed and rejected every page.
-test('loads liked playlist pages with different positive metadata counts using legacy count precedence', async () => {
+test('counts unique songs only after the last liked playlist page despite stale metadata', async () => {
   for (const counts of [
+    { count_tracks: 2, resource_cnt: { track_cnt: 5 } },
     { count_tracks: 3, resource_cnt: { track_cnt: 5 } },
     { count_tracks: 5, resource_cnt: { track_cnt: 3 } },
     { count_tracks: '3', resource_cnt: { track_cnt: '5' } },
@@ -52,6 +53,7 @@ test('loads liked playlist pages with different positive metadata counts using l
     const raw = { id: '123', title: 'Liked fixture', ...counts }
     const cursors = []
     const catalog = new Catalog(session, { request: async (_, path, { query }) => {
+      if (path.endsWith('/me/playlist')) return { playlists: [raw] }
       assert.equal(path, '/luna/pc/playlist/detail')
       const cursor = query.get('cursor')
       cursors.push(cursor)
@@ -61,8 +63,13 @@ test('loads liked playlist pages with different positive metadata counts using l
     } })
     const result = await catalog.playlist('123')
     assert.deepEqual(result.tracks.map(t => t.id), ['1', '2', '3'])
+    assert.equal((await catalog.playlists())[0].trackCount, 3)
     assert.deepEqual(cursors, ['', 'opaque-liked'])
-    assert.equal(result.trackCount, Number(counts.count_tracks))
+    assert.equal(result.trackCount, 3)
+    // 后续刷新失败仍保留上次核实的数量。
+    catalog.request = async path => path.endsWith('/me/playlist') ? { playlists: [raw] } : { playlist: raw, has_more: true }
+    await assert.rejects(catalog.playlist('123'), { kind: 'response' })
+    assert.equal((await catalog.playlists())[0].trackCount, 3)
     const missing = new Catalog(session, { request: async () => ({ playlist: raw, has_more: false }) })
     await assert.rejects(missing.playlist('123'), { kind: 'response' })
     const incomplete = new Catalog(session, { request: async () => ({ playlist: raw, media_resources: [resource('1')] }) })

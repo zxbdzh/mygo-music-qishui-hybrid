@@ -209,7 +209,7 @@ async function likedTracks(catalog) {
 export async function liked(catalog, offset = 0) {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > MAX_ITEMS) throw error('response')
   const tracks = await likedTracks(catalog)
-  return { tracks: tracks.slice(offset, offset + PAGE_SIZE), more: offset + PAGE_SIZE < tracks.length }
+  return { tracks: tracks.slice(offset, offset + PAGE_SIZE), more: offset + PAGE_SIZE < tracks.length, total: tracks.length }
 }
 
 export async function isLiked(catalog, ids) {

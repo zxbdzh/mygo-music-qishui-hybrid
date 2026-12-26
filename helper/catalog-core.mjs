@@ -309,13 +309,22 @@ export class Catalog {
     }
     throw error('response')
   }
+  libraryCard(raw) {
+    const card = playlistOf(raw, this.session.account?.id)
+    // 仅复用当前会话已读完的歌单。平台摘要一旦变化，旧快照就不再适用。
+    const count = this.state.playlistOrder?.get(card.id)?.count
+    if (count && count.reported === card.trackCount && Date.now() - count.at < 30000) {
+      card.trackCount = count.total
+    }
+    return card
+  }
   async playlists() {
-    return [...(await this.libraryPlaylists()).map(raw => playlistOf(raw, this.session.account?.id)), historyPlaylist()]
+    return [...(await this.libraryPlaylists()).map(raw => this.libraryCard(raw)), historyPlaylist()]
   }
   async profile() {
     const account = this.session.account
     if (!account?.id || typeof account.name !== 'string') throw error('session')
-    const playlists = (await this.libraryPlaylists()).map(raw => playlistOf(raw, account.id))
+    const playlists = (await this.libraryPlaylists()).map(raw => this.libraryCard(raw))
     const mine = playlists.filter(list => list.mine)
     const saved = playlists.filter(list => list.saved)
     const other = playlists.filter(list => !list.mine && !list.saved)
@@ -429,7 +438,8 @@ export class Catalog {
     const tracks = new Map()
     const cursors = new Set([''])
     const snapshots = this.state.playlistOrder ??= new Map()
-    const snapshot = { sortSafe: true, ids: null }
+    // 刷新失败时仍可展示上次核实的数量，但不能用旧顺序执行排序。
+    const snapshot = { sortSafe: true, ids: null, count: snapshots.get(id)?.count }
     if (!snapshots.has(id)) while (snapshots.size >= 32) snapshots.delete(snapshots.keys().next().value)
     snapshots.set(id, snapshot)
     let cursor = ''
@@ -442,7 +452,8 @@ export class Catalog {
       }
       if (!page.more) {
         snapshot.ids = [...tracks.keys()]
-        return { ...page.playlist, tracks: [...tracks.values()] }
+        snapshot.count = { reported: page.playlist.trackCount, total: tracks.size, at: Date.now() }
+        return { ...page.playlist, trackCount: tracks.size, tracks: [...tracks.values()] }
       }
       if (cursors.has(page.cursor)) throw error('response')
       cursor = page.cursor

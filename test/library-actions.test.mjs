@@ -187,8 +187,8 @@ test('liked pages and membership resolve the fully loaded type1 identity, never 
   const f = fixture([mine('90', 2, { title: 'Liked' }), mine('91', 4), mine('92', 1, { title: 'Anything' })], {
     playlist: async id => { resolved.push(id); return { id, tracks } },
   })
-  assert.deepEqual(await library.liked(f.catalog, 50), { tracks: tracks.slice(50), more: false })
-  assert.deepEqual(await library.liked(f.catalog), { tracks: tracks.slice(0, 50), more: true })
+  assert.deepEqual(await library.liked(f.catalog, 50), { tracks: tracks.slice(50), more: false, total: 55 })
+  assert.deepEqual(await library.liked(f.catalog), { tracks: tracks.slice(0, 50), more: true, total: 55 })
   assert.deepEqual(await library.isLiked(f.catalog, ['1', '55', '56']), { 1: true, 55: true, 56: false })
   assert.deepEqual(resolved, ['92', '92', '92'])
   for (const offset of [-1, 0.5, '0', 25001, NaN]) await assert.rejects(library.liked(f.catalog, offset), { kind: 'response' })
