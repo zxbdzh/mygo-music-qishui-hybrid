@@ -625,7 +625,15 @@ func main(){
 		t.Fatal("play reporting was not discovered")
 	}
 	for _, id := range []string{"92", "91", "92"} {
-		p.Stopped(music.Track{ID: id}, 200*time.Second, 240*time.Second, false)
+		// 新宿主增加停止位置；兼容原宿主的四参回调，保留相同的历史断言。
+		switch stopped := any(p.Stopped).(type) {
+		case func(music.Track, time.Duration, time.Duration, time.Duration, bool):
+			stopped(music.Track{ID: id}, 200*time.Second, 240*time.Second, 200*time.Second, false)
+		case func(music.Track, time.Duration, time.Duration, bool):
+			stopped(music.Track{ID: id}, 200*time.Second, 240*time.Second, false)
+		default:
+			t.Fatal("unsupported stopped callback")
+		}
 		updated, err := p.Playlist("qishui:history")
 		if err != nil || len(updated.Tracks) != 1 || updated.Tracks[0].ID != id {
 			t.Fatalf("history did not update after the stopped callback: %v", err)
@@ -655,7 +663,8 @@ func main(){
 		t.Fatalf("common station mapping failed: %v", err)
 	}
 	flat, err := p.Browse("listening-modes")
-	if err != nil || len(flat.Sections) != 3 || len(flat.Sections[1].Stations) != 1 || flat.Sections[1].MorePage != "" || len(flat.Sections[2].Links) != 1 {
+	// 探索卡由宿主横向翻页，后续批次不再借用第三个链接分区。
+	if err != nil || len(flat.Sections) != 2 || len(flat.Sections[1].Stations) != 1 || flat.Sections[1].MorePage != "" || !flat.Sections[1].Pager || flat.Sections[1].NextPage == "" {
 		t.Fatalf("flat discovery landing failed: %v", err)
 	}
 	all, err := p.Browse(flat.Sections[0].MorePage)
@@ -665,8 +674,8 @@ func main(){
 	if all.Sections[0].Stations[2].ImageURL != "https://p3-luna.douyinpic.com/img/mode-0.jpg" || all.Sections[0].Stations[3].ImageURL != "" || lists[1].ImageURL != "" {
 		t.Fatal("official cover URL or host missing-cover fallback was replaced")
 	}
-	nextPage, err := p.Browse(flat.Sections[2].Links[0].Page)
-	if err != nil || nextPage.Sections[0].Stations[0].ID != "radio-theme:v1:43?flow_type=3&trigger_info=fixture-artist-43" || nextPage.Sections[0].MorePage != "" {
+	nextPage, err := p.Browse(flat.Sections[1].NextPage)
+	if err != nil || len(nextPage.Sections) != 1 || !nextPage.Sections[0].Pager || len(nextPage.Sections[0].Stations) != 1 || nextPage.Sections[0].Stations[0].ID != "radio-theme:v1:43?flow_type=3&trigger_info=fixture-artist-43" || nextPage.Sections[0].MorePage != "" {
 		t.Fatalf("native discovery continuation failed: %v", err)
 	}
 	for i, id := range []string{"101", "102"} {

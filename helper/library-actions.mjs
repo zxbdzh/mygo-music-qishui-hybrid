@@ -110,7 +110,14 @@ const mediaOf = ids => ids.map(id => ({ id, type: 'track' }))
 
 async function collectMedia(catalog, ids, on) {
   const media = mediaOf(ids)
-  await write(catalog, `${COLLECTION}/media${on ? '' : '/delete'}`, on ? { scene: '', media } : { media })
+  // 写入期间也可能开始新查询。即便服务端未明确回执，也不能发布变更前的旧快照。
+  const state = catalog.state ??= {}
+  delete state.likedRead
+  try {
+    await write(catalog, `${COLLECTION}/media${on ? '' : '/delete'}`, on ? { scene: '', media } : { media })
+  } finally {
+    delete state.likedRead
+  }
 }
 
 export async function like(catalog, id, on) {
@@ -191,7 +198,28 @@ export async function movePlaylistTrack(catalog, id, from, to) {
   })
 }
 
-async function likedTracks(catalog) {
+// 只共享本账号的完整结果；强制刷新仍可加入正在进行的同一轮查询。
+async function likedTracks(catalog, refresh = false) {
+  const state = catalog.state ??= {}
+  const account = accountOf(catalog)
+  const old = state.likedRead
+  if (old?.account === account && (old.pending || (!refresh && Date.now() - old.at < 30000))) return old.promise
+  const entry = { account, pending: true }
+  state.likedRead = entry
+  entry.promise = readLikedTracks(catalog).then(tracks => {
+    if (accountOf(catalog) !== account) throw error('session')
+    if (state.likedRead !== entry) throw error('canceled')
+    entry.pending = false
+    entry.at = Date.now()
+    return tracks
+  }).catch(cause => {
+    if (state.likedRead === entry) delete state.likedRead
+    throw cause
+  })
+  return entry.promise
+}
+
+async function readLikedTracks(catalog) {
   const lists = (await ownPlaylists(catalog)).filter(raw => raw.type === 1 && raw.owner?.id === accountOf(catalog))
   if (lists.length !== 1) throw error('response')
   // Catalog.playlist resolves every page and checks completeness. Never cache
@@ -208,7 +236,7 @@ async function likedTracks(catalog) {
 
 export async function liked(catalog, offset = 0) {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > MAX_ITEMS) throw error('response')
-  const tracks = await likedTracks(catalog)
+  const tracks = await likedTracks(catalog, offset === 0)
   return { tracks: tracks.slice(offset, offset + PAGE_SIZE), more: offset + PAGE_SIZE < tracks.length, total: tracks.length }
 }
 

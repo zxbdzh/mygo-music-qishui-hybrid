@@ -435,7 +435,13 @@ async function write(catalog, path, body) {
 var mediaOf = (ids) => ids.map((id) => ({ id, type: "track" }));
 async function collectMedia(catalog, ids, on) {
   const media = mediaOf(ids);
-  await write(catalog, `${COLLECTION}/media${on ? "" : "/delete"}`, on ? { scene: "", media } : { media });
+  const state = catalog.state ??= {};
+  delete state.likedRead;
+  try {
+    await write(catalog, `${COLLECTION}/media${on ? "" : "/delete"}`, on ? { scene: "", media } : { media });
+  } finally {
+    delete state.likedRead;
+  }
 }
 async function like(catalog, id, on) {
   idOf(id);
@@ -503,7 +509,26 @@ async function movePlaylistTrack(catalog, id, from, to) {
     snapshots.set(id, { sortSafe: true, ids: order });
   });
 }
-async function likedTracks(catalog) {
+async function likedTracks(catalog, refresh = false) {
+  const state = catalog.state ??= {};
+  const account2 = accountOf(catalog);
+  const old = state.likedRead;
+  if (old?.account === account2 && (old.pending || !refresh && Date.now() - old.at < 3e4)) return old.promise;
+  const entry = { account: account2, pending: true };
+  state.likedRead = entry;
+  entry.promise = readLikedTracks(catalog).then((tracks) => {
+    if (accountOf(catalog) !== account2) throw error("session");
+    if (state.likedRead !== entry) throw error("canceled");
+    entry.pending = false;
+    entry.at = Date.now();
+    return tracks;
+  }).catch((cause) => {
+    if (state.likedRead === entry) delete state.likedRead;
+    throw cause;
+  });
+  return entry.promise;
+}
+async function readLikedTracks(catalog) {
   const lists = (await ownPlaylists(catalog)).filter((raw) => raw.type === 1 && raw.owner?.id === accountOf(catalog));
   if (lists.length !== 1) throw error("response");
   const playlist2 = await catalog.playlist(lists[0].id);
@@ -517,7 +542,7 @@ async function likedTracks(catalog) {
 }
 async function liked(catalog, offset = 0) {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > MAX_ITEMS) throw error("response");
-  const tracks = await likedTracks(catalog);
+  const tracks = await likedTracks(catalog, offset === 0);
   return { tracks: tracks.slice(offset, offset + PAGE_SIZE), more: offset + PAGE_SIZE < tracks.length, total: tracks.length };
 }
 async function isLiked(catalog, ids) {
@@ -1130,6 +1155,7 @@ function playlistOf(raw, accountId) {
     id: idOf3(raw.id),
     name: raw.title || raw.public_title,
     ...count == null ? {} : { trackCount: count },
+    ...raw.update_time ? { orderRevision: String(raw.update_time) } : {},
     imageUrl: image(raw.cover_url || raw.url_cover),
     description: raw.desc || "",
     ...owner ? { owner } : {},
@@ -1355,14 +1381,24 @@ var Catalog = class {
     if (result.has_more == null && !page.more && !cursor && (count > tracks.length || tracks.length && count == null)) throw error("response");
     return { playlist: playlist2, tracks, ...page, sortSafe: tracks.length === result.media_resources.length };
   }
-  async playlist(id) {
+  // 只读顺序不调用排序写入；资料过滤放在完整分页之后，不能把缺页当成删歌。
+  async playlistOrder(id, known = [], liked3 = false) {
+    if (liked3 || !Array.isArray(known)) throw error("response");
+    idOf3(id);
+    const cached = new Set(known);
+    const { tracks } = await this.playlist(id, false);
+    return { ids: tracks.map((track) => track.id), tracks: tracks.filter((track) => !cached.has(track.id)) };
+  }
+  async playlist(id, rememberOrder = true) {
     if (id === HISTORY_ID) return this.history();
     const tracks = /* @__PURE__ */ new Map();
     const cursors = /* @__PURE__ */ new Set([""]);
     const snapshots = this.state.playlistOrder ??= /* @__PURE__ */ new Map();
     const snapshot = { sortSafe: true, ids: null, count: snapshots.get(id)?.count };
-    if (!snapshots.has(id)) while (snapshots.size >= 32) snapshots.delete(snapshots.keys().next().value);
-    snapshots.set(id, snapshot);
+    if (rememberOrder) {
+      if (!snapshots.has(id)) while (snapshots.size >= 32) snapshots.delete(snapshots.keys().next().value);
+      snapshots.set(id, snapshot);
+    }
     let cursor = "";
     for (let count = 0; count < 500; count++) {
       const page = await this.playlistPage(id, cursor);
@@ -1940,6 +1976,7 @@ async function closeMusic() {
   catalogState.commentLocks.clear();
   catalogState.collections?.clear();
   catalogState.playlistOrder?.clear();
+  delete catalogState.likedRead;
   catalogState = newCatalogState();
   feedStates.clear();
   discoveryPages.clear();
@@ -2663,6 +2700,9 @@ async function music(method, params = {}, persistent = false) {
       case "playlist":
         result = await catalog.playlist(params.id);
         break;
+      case "playlistOrder":
+        result = await catalog.playlistOrder(params.id, params.known, params.liked);
+        break;
       case "artist":
         result = await catalog.artist(params.id);
         break;
@@ -2790,6 +2830,9 @@ async function playlists() {
 }
 async function playlist({ id }) {
   return (await music("playlist", { id })).result;
+}
+async function playlistOrder({ id, known, liked: liked3 }) {
+  return (await music("playlistOrder", { id, known, liked: liked3 })).result;
 }
 async function artist({ id }) {
   return (await music("artist", { id })).result;
@@ -3028,6 +3071,7 @@ export {
   lyrics,
   movePlaylistTrack2 as movePlaylistTrack,
   playlist,
+  playlistOrder,
   playlists,
   postComment2 as postComment,
   recent,

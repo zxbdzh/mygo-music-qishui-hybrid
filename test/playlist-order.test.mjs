@@ -22,6 +22,23 @@ function fixture({ type = 2, owner = profile.id, video = false, write } = {}) {
   return { catalog, writes, change: order => { ids = order } }
 }
 
+test('cloud order includes known tracks but only returns missing metadata and never writes', async () => {
+  const f = fixture()
+  f.change(['2', '3', '1'])
+  const result = await f.catalog.playlistOrder('10', ['1', '2'])
+  assert.deepEqual(result.ids, ['2', '3', '1'])
+  assert.deepEqual(result.tracks.map(t => t.id), ['3'])
+  await assert.rejects(f.catalog.playlistOrder('10', [], true), { kind: 'response' })
+  assert.equal(f.writes.length, 0)
+})
+test('background order reads cannot authorize a move against a different visible order', async () => {
+  const f = fixture()
+  await f.catalog.playlist('10')
+  f.change(['2', '1', '3'])
+  assert.deepEqual((await f.catalog.playlistOrder('10')).ids, ['2', '1', '3'])
+  await assert.rejects(f.catalog.movePlaylistTrack('10', 0, 2), { kind: 'response' })
+  assert.equal(f.writes.length, 0)
+})
 // Moving is a full-order write, after checking owner and re-reading the exact order shown in MyGO.
 test('reorders the complete playlist and supports the next move without dropping tracks', async () => {
   const f = fixture()

@@ -228,6 +228,7 @@ export function playlistOf(raw, accountId) {
   return {
     id: idOf(raw.id), name: raw.title || raw.public_title,
     ...(count == null ? {} : { trackCount: count }),
+    ...(raw.update_time ? { orderRevision: String(raw.update_time) } : {}),
     imageUrl: image(raw.cover_url || raw.url_cover), description: raw.desc || '',
     ...(owner ? { owner } : {}),
     ...Library.playlistFlags(raw, accountId),
@@ -433,15 +434,26 @@ export class Catalog {
     if (result.has_more == null && !page.more && !cursor && (count > tracks.length || (tracks.length && count == null))) throw error('response')
     return { playlist, tracks, ...page, sortSafe: tracks.length === result.media_resources.length }
   }
-  async playlist(id) {
+  // 只读顺序不调用排序写入；资料过滤放在完整分页之后，不能把缺页当成删歌。
+  async playlistOrder(id, known = [], liked = false) {
+    if (liked || !Array.isArray(known)) throw error('response')
+    idOf(id)
+    const cached = new Set(known)
+    const { tracks } = await this.playlist(id, false)
+    return { ids: tracks.map(track => track.id), tracks: tracks.filter(track => !cached.has(track.id)) }
+  }
+  async playlist(id, rememberOrder = true) {
     if (id === HISTORY_ID) return this.history()
     const tracks = new Map()
     const cursors = new Set([''])
     const snapshots = this.state.playlistOrder ??= new Map()
     // 刷新失败时仍可展示上次核实的数量，但不能用旧顺序执行排序。
     const snapshot = { sortSafe: true, ids: null, count: snapshots.get(id)?.count }
-    if (!snapshots.has(id)) while (snapshots.size >= 32) snapshots.delete(snapshots.keys().next().value)
-    snapshots.set(id, snapshot)
+    // 后台读到的顺序不一定已经展示，不能用它替换用户拖动时看到的排序基准。
+    if (rememberOrder) {
+      if (!snapshots.has(id)) while (snapshots.size >= 32) snapshots.delete(snapshots.keys().next().value)
+      snapshots.set(id, snapshot)
+    }
     let cursor = ''
     for (let count = 0; count < 500; count++) {
       const page = await this.playlistPage(id, cursor)

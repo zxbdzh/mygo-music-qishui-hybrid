@@ -46,7 +46,7 @@ func TestQishuiPublishedRelease(t *testing.T) {
 	previousToken := githubToken
 	githubToken = func() string { return "" }
 	t.Cleanup(func() { githubToken = previousToken })
-	release, err := Latest("lane128/mygo-music-qishui")
+	release, err := Latest("zxbdzh/mygo-music-qishui-hybrid")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestQishuiPublishedRelease(t *testing.T) {
 	if origin == nil || origin.Repo != release.Repo || origin.Version != "v"+version {
 		t.Fatal("installed plugin is missing its repository update origin")
 	}
-	for _, capability := range []string{"home", "playlist", "artist", "album", "stopped", "search", "suggest", "lyrics", "stream", "stations", "stationNext", "browse", "comments", "likeComment", "postComment", "recent", "liked", "isLiked", "like", "savePlaylist", "createPlaylist", "renamePlaylist", "deletePlaylist", "addToPlaylist", "removeFromPlaylist"} {
+	for _, capability := range []string{"home", "playlist", "playlistOrder", "artist", "album", "stopped", "search", "suggest", "lyrics", "stream", "stations", "stationNext", "browse", "comments", "likeComment", "postComment", "recent", "liked", "isLiked", "like", "savePlaylist", "createPlaylist", "renamePlaylist", "deletePlaylist", "addToPlaylist", "removeFromPlaylist"} {
 		if !p.Can(capability) {
 			t.Fatal("published plugin is missing its music capabilities")
 		}

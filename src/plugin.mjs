@@ -31,6 +31,7 @@ async function closeMusic() {
   catalogState.commentLocks.clear();
   catalogState.collections?.clear();
   catalogState.playlistOrder?.clear();
+  delete catalogState.likedRead;
   // Old continuations retain only the discarded account's cache object.
   catalogState = newCatalogState();
   feedStates.clear();
@@ -693,6 +694,7 @@ async function music(method, params = {}, persistent = false) {
       case 'playlists': result = await catalog.playlists(); break;
       case 'profile': result = await catalog.profile(); break;
       case 'playlist': result = await catalog.playlist(params.id); break;
+      case 'playlistOrder': result = await catalog.playlistOrder(params.id, params.known, params.liked); break;
       case 'artist': result = await catalog.artist(params.id); break;
       case 'album': result = await catalog.album(params.id); break;
       case 'suggest': result = await catalog.suggest(params.query); break;
@@ -756,6 +758,7 @@ async function music(method, params = {}, persistent = false) {
 export async function home() { return (await music("home")).result; }
 export async function playlists() { return (await music("playlists")).result; }
 export async function playlist({ id }) { return (await music("playlist", { id })).result; }
+export async function playlistOrder({ id, known, liked }) { return (await music('playlistOrder', { id, known, liked })).result; }
 export async function artist({ id }) { return (await music("artist", { id })).result; }
 export async function album({ id }) { return (await music('album', { id })).result; }
 export async function suggest({ query }) { return (await music('suggest', { query })).result; }

@@ -190,10 +190,42 @@ test('liked pages and membership resolve the fully loaded type1 identity, never 
   assert.deepEqual(await library.liked(f.catalog, 50), { tracks: tracks.slice(50), more: false, total: 55 })
   assert.deepEqual(await library.liked(f.catalog), { tracks: tracks.slice(0, 50), more: true, total: 55 })
   assert.deepEqual(await library.isLiked(f.catalog, ['1', '55', '56']), { 1: true, 55: true, 56: false })
-  assert.deepEqual(resolved, ['92', '92', '92'])
+  // 主动打开第一页要刷新，接下来的红心查询复用刚核实的曲序。
+  assert.deepEqual(resolved, ['92', '92'])
   for (const offset of [-1, 0.5, '0', 25001, NaN]) await assert.rejects(library.liked(f.catalog, offset), { kind: 'response' })
 })
 
+test('liked and hearts share one complete read, ordinary edits keep it and heart edits invalidate it', async () => {
+  let reads = 0
+  const f = fixture([mine('90', 2), mine('91', 1)], { playlist: async id => ({ id, tracks: [{ id: String(++reads) }] }) })
+  const hearts = () => library.isLiked(f.catalog, ['1', '2'])
+  const [first, known] = await Promise.all([library.liked(f.catalog), hearts()])
+  assert.equal(first.total, 1)
+  assert.equal(known['1'], true)
+  await library.liked(f.catalog, 50)
+  await library.addToPlaylist(f.catalog, '90', ['1'])
+  assert.equal((await hearts())['1'], true)
+  assert.equal(reads, 1)
+  await library.like(f.catalog, '1', false)
+  assert.equal((await hearts())['2'], true)
+  await library.removeFromPlaylist(f.catalog, '91', ['2'])
+  assert.equal((await hearts())['2'], false)
+  assert.equal(reads, 3)
+})
+
+test('a heart write rejects a late snapshot instead of restoring old hearts', async () => {
+  let finish, start
+  const ready = new Promise(resolve => { start = resolve })
+  const f = fixture([mine('91', 1)], { playlist: id => new Promise(resolve => {
+    finish = () => resolve({ id, tracks: [{ id: '1' }] })
+    start()
+  }) })
+  const pending = library.isLiked(f.catalog, ['1'])
+  await ready
+  await library.like(f.catalog, '1', false)
+  finish()
+  await assert.rejects(pending, { kind: 'canceled' })
+})
 test('membership never turns absent IDs false after incomplete or failed loading and never caches partial state', async () => {
   let complete = false
   const f = fixture([mine('10', 1)], { playlist: async id => {
